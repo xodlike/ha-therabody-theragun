@@ -14,7 +14,6 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
-    EntityCategory,
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
@@ -96,10 +95,8 @@ SENSORS: tuple[TheragunSensorDescription, ...] = (
         key="heart_rate_signal",
         translation_key="heart_rate_signal",
         state_class=SensorStateClass.MEASUREMENT,
-        entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=_heart_rate("signal"),
         supported_fn=lambda model: model.heart_rate,
-        entity_registry_enabled_default=False,
     ),
 )
 

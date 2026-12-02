@@ -1,7 +1,7 @@
 """Send Theragun PRO Plus control commands over BLE and log the status stream.
 
 Usage: control.py STEP...
-Steps: rpm=N  level=N  heat=N  led=0|1  hr=0|1  hrupdates=0|1  lock=0|1
+Steps: rpm=N  level=N  heat=N  led=0|1  hr=0|1  hrupdates=0|1  lock=0|1  haptic=smart|off
        pause  resume  stop  sleep=SECONDS  raw=HEX
 Example: control.py rpm=1750 sleep=4 level=3 sleep=4 stop
 Sends stop before disconnecting whenever a motor step was sent, and unlocks
@@ -27,7 +27,10 @@ CMD_CONTROL = 0x02
 KIND_MOTOR = 0x01
 KIND_LED = 0x02
 KIND_HEAT = 0x07
+KIND_HAPTIC = 0x08
 KIND_HEART_RATE = 0x0A
+HAPTIC_BOTH_GROUPS = 0x03
+HAPTIC_SMART_SENSE = 0x66
 KIND_RUN = 0xFF
 RUN_RESUME, RUN_PAUSE, RUN_STOP = 0xFD, 0xFE, 0xFF
 
@@ -49,6 +52,9 @@ def build(step: str) -> bytes | float:
         return control(KIND_HEAT, 1, 0, int(value))
     if key == "led":
         return control(KIND_LED, 1, 0, int(value))
+    if key == "haptic":
+        mode = {"smart": HAPTIC_SMART_SENSE, "off": 0}[value]
+        return control(KIND_HAPTIC, HAPTIC_BOTH_GROUPS, 0, mode)
     if key == "hr":
         return control(KIND_HEART_RATE, 0, 0, int(value))
     if key == "hrupdates":

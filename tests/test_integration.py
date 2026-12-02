@@ -248,6 +248,7 @@ async def test_heart_rate_monitor(hass, freezer, integration, gun):
     assert gun.controls()[-1] == "0a0000000001000000"
     assert gun.writes[-1].hex() == "aa4a480101"
     assert (state(hass, monitor), state(hass, heart_rate)) == (STATE_ON, "55")
+    assert state(hass, "sensor.theragun_pro_plus_heart_rate_signal") == "77"
 
     # The gun reports standby while measuring, which must not count as idle.
     await tick(hass, freezer, 300)

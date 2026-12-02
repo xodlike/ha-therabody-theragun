@@ -85,7 +85,8 @@ start with the area instead, like `sensor.living_room_theragun_pro_plus_battery`
 | LED light | The LED light therapy |
 | Heart-rate monitor | Measures your heart rate. See [Heart rate](#heart-rate) |
 | Heart rate | In beats per minute, while the monitor is on |
-| Heart rate variability, Heart-rate signal | HRV (RMSSD, in ms), and the strength of the sensor's signal. Disabled by default |
+| Heart-rate signal | How well the sensor sees your fingertip, 0–100. A reading needs about 70 |
+| Heart rate variability | HRV (RMSSD, in ms). Disabled by default |
 | Lock | Locks the gun. Only on the experimental models that the Therabody app offers it for: the PRO Plus ignores it |
 | Problem | On when the gun reports a fault. The `errors` attribute lists them, such as `motor_overheat` |
 | Connected | Whether Home Assistant holds the gun's connection |
@@ -107,20 +108,25 @@ Changes made with the gun's own buttons show up too, within about a second.
 
 ### Heart rate
 
-The PRO Plus has a heart-rate sensor, a small window on the main handle.
+The PRO Plus has a heart-rate sensor: a small window on the main handle.
 
 1. Turn on **Heart-rate monitor**.
-2. Rest a fingertip lightly on the sensor window and keep still. Don't press
-   the gun's buttons.
-3. **Heart rate** shows a value after about 15 to 40 seconds, once the sensor
-   has a good signal, and updates as it gets more.
-4. Turn the monitor off when you are done.
+2. Rest a fingertip lightly on the sensor window and keep still. Don't tap it
+   or press the gun's buttons.
+3. Watch **Heart-rate signal**. It shows 0 while the sensor sees nothing, and
+   the gun only works out a heart rate once it reaches about 70. If it stays
+   lower, move your fingertip slightly and keep it still again.
+4. **Heart rate** shows a value within about 15 seconds of a strong signal.
+   The first values can be off and settle over the next 10 to 20 seconds: in
+   testing, 120 settled to 75 bpm.
+5. Turn the monitor off when you are done. Home Assistant does not let go of
+   the gun while it is on.
 
-Turn on **Heart-rate signal** to see how good the signal is: the gun needs
-about 70 or more for a reading. **Heart rate variability** stayed unknown in
-testing; it may need a longer measurement. In testing, starting the motor with
-the gun's button switched the monitor off. Home Assistant does not let go of
-the gun while the monitor is on.
+You don't need the gun's own heart-rate screen, which opens when you
+double-tap the sensor. Home Assistant gets the readings without it, and once
+the gun stopped sending them after a double-tap. **Heart rate variability**
+stayed unknown in testing, so it is disabled by default. Starting the motor
+with the gun's button switched the monitor off.
 
 ### When the gun is off
 
@@ -385,8 +391,13 @@ status at `2`.
 | 4–68 | 65 raw samples of the optical pulse signal |
 | 69 | Heart rate, bpm. `0` until there is a reading; it then holds the last one |
 | 71, 72 | Maximum and minimum heart rate |
-| 80 | Signal strength. The app counts below 70 as weak |
+| 80 | Signal strength, 0–100: `0` with nothing on the sensor. The gun only works out a heart rate at about 70 or more |
 | 81 | HRV as RMSSD, ms. `0` until there is a reading |
+
+The app also starts its "smart sense" haptics first (control
+`08 03 00 00 00 66 00 00 00`), which pulse the handle with your heartbeat.
+Readings come without them. Once, double-tapping the sensor to open the gun's
+own heart-rate screen stopped the reports.
 
 ## Development
 
