@@ -1,0 +1,48 @@
+{
+  "entity": {
+    "button": {
+      "stop": {
+        "default": "mdi:stop-circle-outline"
+      }
+    },
+    "number": {
+      "speed_level": {
+        "default": "mdi:speedometer"
+      },
+      "heat_level": {
+        "default": "mdi:fire"
+      },
+      "cold_level": {
+        "default": "mdi:snowflake"
+      },
+      "vibration_level": {
+        "default": "mdi:vibrate"
+      }
+    },
+    "sensor": {
+      "state": {
+        "default": "mdi:information-outline"
+      },
+      "motor_speed": {
+        "default": "mdi:rotate-right"
+      },
+      "force": {
+        "default": "mdi:arm-flex"
+      },
+      "smart_attachment": {
+        "default": "mdi:puzzle"
+      }
+    },
+    "switch": {
+      "motor": {
+        "default": "mdi:motor"
+      },
+      "led": {
+        "default": "mdi:led-on"
+      },
+      "auto_connect": {
+        "default": "mdi:bluetooth-connect"
+      }
+    }
+  }
+}

@@ -1,0 +1,337 @@
+<img src="custom_components/therabody_theragun/brand/icon.png" alt="" width="96" align="right">
+
+# Therabody Theragun for Home Assistant
+
+Use a Theragun PRO Plus massage gun from Home Assistant over Bluetooth. See
+its battery, charging and what it is doing; start and stop the motor, change
+its speed, set the heat, cold or vibration attachment, and turn the LED light
+on or off. There is no account, cloud or app in between: the gun talks to Home
+Assistant directly, through a Bluetooth adapter or an ESPHome Bluetooth proxy.
+
+This is a community project. It is
+[not affiliated with Therabody](#not-affiliated-with-therabody).
+
+> [!NOTE]
+> **Status: early, and tested on one gun.** It was built and tested with one
+> Theragun PRO Plus (firmware 1.0.4) through an ESPHome Bluetooth proxy, on
+> Home Assistant 2026.11. Please [open an issue](https://github.com/xodlike/ha-therabody-theragun/issues)
+> with the integration's diagnostics if yours behaves differently.
+
+## What you need
+
+- Home Assistant 2026.11 or newer.
+- Bluetooth that can make connections, within range of where you use the gun:
+  a Bluetooth adapter on the Home Assistant machine, or an
+  [ESPHome Bluetooth proxy](https://esphome.io/components/bluetooth_proxy.html)
+  with `active: true`.
+- A Theragun PRO Plus. No pairing, account or key is needed. Close the
+  Therabody app first if it is connected to the gun.
+
+<!-- ha-marketplace:exclude-start -->
+## Install
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=xodlike&repository=ha-therabody-theragun&category=integration)
+
+This integration is not in the Marketplace catalog yet, so you add it from a
+link. Select the badge above, or:
+
+1. Go to **Settings > Marketplace**. The first time, accept the warning.
+2. In the upper-right corner, select **Add from link**.
+3. Under **GitHub link**, enter `xodlike/ha-therabody-theragun`, then select
+   **Add**. If you have not connected GitHub to the Marketplace yet, it asks
+   you to now: adding a repository from a link needs a connection. Follow the
+   steps it shows to approve it on GitHub.
+4. Select **Therabody Theragun** in the list, then **Install**, and confirm
+   with **Install**.
+
+No restart is needed for the first install: the setup page opens when the
+installation is done. If the gun is off, close it and set the gun up later as
+described below.
+<!-- ha-marketplace:exclude-end -->
+
+## Set up
+
+1. Switch the gun on with its power button.
+2. Home Assistant discovers it as **Theragun PRO Plus**. Go to
+   **Settings > Devices & services**, and select **Add** next to it under
+   **Discovered**. If it does not show up, select **Add integration**, search
+   for **Therabody Theragun**, and pick the gun from the list.
+3. Choose an area, then select **Finish**.
+
+[![Open your Home Assistant instance and start setting up Therabody Theragun.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=therabody_theragun)
+
+## What you get
+
+The device is named after the gun, so entity IDs look like
+`sensor.theragun_pro_plus_battery`. If you chose an area during setup, they
+start with the area instead, like `sensor.living_room_theragun_pro_plus_battery`.
+
+| Entity | What it is |
+| --- | --- |
+| State | `standby`, `active` (anything running: motor, attachment or LED), `paused`, `routine` or `locked` |
+| Battery, Charging | |
+| Motor | Starts the motor at the **Speed level**. Turning it off stops only the motor: heat, cold, vibration and the LED keep going |
+| Speed level | 1–5 (1750–2400 percussions per minute). While the motor runs, it changes the speed. While it is stopped, it sets the speed the **Motor** switch starts at, and does not start the motor |
+| Motor speed | The measured speed, in rpm |
+| Force | How hard the gun is pressed against you, as the gun reports it (no unit) |
+| Smart attachment | `heat`, `cold`, `vibration`, or `none` for the plain attachments |
+| Heat level, Cold level, Vibration level | 0–3, where 0 is off. Each is available only while that attachment is fitted |
+| LED light | The LED light therapy |
+| Stop | Turns off everything: motor, attachment and LED |
+| Problem | On when the gun reports a fault. The `errors` attribute lists them, such as `motor_overheat` |
+| Connected | Whether Home Assistant holds the gun's connection |
+| Auto-connect | Turn off to leave the gun free for the Therabody app |
+
+Like the Therabody app, the integration does not run the motor while the cold
+or vibration attachment is fitted, so **Motor** and **Speed level** are
+unavailable then.
+
+Changes made with the gun's own buttons show up too, within about a second.
+
+> [!CAUTION]
+> **Motor** and **Speed level** start the gun from Home Assistant. Make sure
+> automations cannot start it when nobody is holding it: on a hard surface, a
+> running massage gun can walk off the edge.
+
+### When the gun is off
+
+While the gun is switched off, it does not use Bluetooth at all, so nothing can
+reach it and its entities are unavailable. Home Assistant connects within a
+few seconds of it being switched on. Home Assistant can't switch it on.
+
+The gun never switches itself off while something is connected to it. So that
+it still does, Home Assistant lets go of it after 3 minutes in standby, and
+stays away until the gun has switched itself off, which takes about 12 more
+minutes. If you pick the gun up again in that time, Home Assistant only sees it
+the next time it is switched on. To have Home Assistant connect again right
+away, turn **Auto-connect** off and back on.
+
+### Using the Therabody app
+
+The gun takes one Bluetooth connection at a time. To use the Therabody app,
+turn off **Auto-connect** first: Home Assistant disconnects and stays away.
+Turn it back on when you are done.
+
+### Automation examples
+
+You can paste these into the automation editor. Replace the entity IDs with
+yours.
+
+Remind yourself to charge the gun:
+
+```yaml
+alias: Theragun needs charging
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.theragun_pro_plus_battery
+    below: 20
+conditions:
+  - condition: state
+    entity_id: binary_sensor.theragun_pro_plus_charging
+    state: "off"
+actions:
+  - action: notify.notify
+    data:
+      message: >-
+        The Theragun is at {{ states('sensor.theragun_pro_plus_battery') }}%.
+        Put it on the charger.
+```
+
+Warm up the heat attachment as soon as the gun is switched on:
+
+```yaml
+alias: Warm up the Theragun
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.theragun_pro_plus_connected
+    to: "on"
+conditions:
+  - condition: state
+    entity_id: sensor.theragun_pro_plus_smart_attachment
+    state: heat
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.theragun_pro_plus_heat_level
+    data:
+      value: 2
+```
+
+To track how long you use the gun each day, add a **History stats** helper for
+the time **Motor** is on.
+
+## Updates
+
+New versions show up under **Settings > Updates**, next to Home Assistant's own
+updates, with their release notes. After installing an update, restart Home
+Assistant; a repair under **Settings > System > Repairs** reminds you and can
+restart it for you.
+
+## Troubleshooting
+
+- **It is not discovered.** Switch the gun on, close the Therabody app, and
+  check that a Bluetooth adapter or proxy that can make connections is in
+  range. The gun stops advertising once it switches itself off.
+- **Everything is unavailable.** The gun is off, or Home Assistant let go of it
+  when it was idle (see [When the gun is off](#when-the-gun-is-off)). Switch it
+  on, or turn **Auto-connect** off and on.
+- **Something looks wrong.** Go to **Settings > Devices & services > Therabody
+  Theragun**, open the three dots menu and select **Enable debug logging**, or
+  **Download diagnostics**. The diagnostics include the last raw message of
+  each kind from the gun, which helps with support for other firmware.
+
+## Remove
+
+1. Go to **Settings > Devices & services > Therabody Theragun**, open the three
+   dots menu of the gun's entry and select **Delete**. Home Assistant then asks
+   whether to uninstall the integration too.
+2. Or, in **Settings > Marketplace**, open **Therabody Theragun**, open the
+   three dots menu and select **Uninstall**. If the gun is still set up, select
+   **Delete and uninstall**.
+
+## Limitations
+
+- Only the PRO Plus is supported. The Therabody app uses the same protocol for
+  the SENSE, SENSE2, Prime Plus 6, G6 Prime, Mini (3rd Gen) and Mini Plus, but
+  those are untested and are not discovered.
+- The gun's usage history is not read. It returned no records in testing.
+- Speed level 5 (2400 rpm) and the cold and vibration attachments come from
+  the Therabody app and were not tried on a real gun.
+
+## Not affiliated with Therabody
+
+This is an independent community project. It is not made, endorsed or
+supported by Therabody, Inc. Therabody and Theragun are trademarks of
+Therabody, Inc., used here only to say which device this integration works
+with. Use it at your own risk; see the [license](LICENSE).
+
+The Bluetooth protocol was worked out to make a device the author owns work
+with Home Assistant: by watching the gun's Bluetooth messages, and by studying
+how the official Android app talks to it. This repository holds only its own
+code and the protocol notes below. It contains no code, firmware or files from
+Therabody.
+
+## Protocol notes
+
+The protocol comes from the Therabody Android app (`com.g4app` 16.2.0), where
+the PRO Plus is called `THERAGUN_F1` and uses the "TheragunF" protocol shared
+with the models above. Captured from a PRO Plus with firmware 1.0.4.
+
+### Discovery
+
+The gun advertises as `Theragun PRO Plus` while it is on:
+
+| Field | Value |
+| --- | --- |
+| Service UUID | `0000ffe0-…` |
+| Manufacturer data | The gun's Bluetooth address, not a real company ID: for `AA:BB:CC:DD:EE:FF` it is "company" `0xBBAA` with data `cc dd ee ff` |
+| Service data `0x2BEA` | `TB-TG-PRO6` in ASCII |
+
+Home Assistant discovers it by its name.
+
+The gun only advertises while it is switched on, and nothing was seen while a
+Mac held its connection. It switches itself off about 12 minutes after the
+last connection ends, but stayed on for the whole 12 minutes an idle
+connection was held. The advertisement stays the same when the gun is running
+or heating, so live state needs a connection.
+
+### GATT
+
+| Service | Characteristic | Use |
+| --- | --- | --- |
+| `0xFFE0` | `0xFFE1` notify | Replies and status reports. Reads fail with ATT error `0x80`. |
+| `0xFFE0` | `0xFFE2` write-without-response | Commands |
+| `0x180F` Battery | `0x2A19` | Unreliable (reads 0–3). Use the status battery byte instead. |
+
+No pairing, bonding, PIN or application handshake is needed. Subscribe to
+`FFE1` and write to `FFE2`.
+
+### Framing
+
+```text
+command:  AA <sum> <cmd> <len> <payload…>
+reply:    BB <sum> <cmd> <len> <payload…>
+```
+
+`<sum>` is the low byte of the sum of every byte after it. Multi-byte values
+are big-endian.
+
+### Commands
+
+| Cmd | Name | Payload | Reply |
+| --- | --- | --- | --- |
+| `0x02` | Control | 9 bytes, see below | `BB 04 02 01 01` on success |
+| `0x10` | Read status | none | Status frame |
+| `0x20` | Read version | none | Version frame; firmware at offsets 12–13, so `104` is 1.0.4 |
+| `0x41` | Usage records | `01 01 <index:u16> 00` | Record, or empty when none |
+| `0x42` | Set clock | Unix seconds, 4 bytes | `BB 44 42 01 01`. The app sends it on every connect |
+| `0x4E` | Read locale | none | `1` = English |
+| `0x50` | Read profile count | none | |
+| `0x55` | Auto status | `01` on, `00` off | Status pushes every ~300 ms while active, on change when idle |
+| `0x57` | Configure | Same as control | Defined in the app, but nothing in the app calls it |
+
+Usage-record operation `0xFF` deletes the gun's history. The tools never send it.
+
+### Status frame (`0x10`, 29-byte payload)
+
+Offsets count from the `BB` byte.
+
+| Offset | Field |
+| --- | --- |
+| 4 | State: `0` standby, `1` any therapy active (motor, attachment or LED), `2` paused, `4` routine running, `5` locked |
+| 5–6 | Measured motor RPM (the app ignores this) |
+| 7–8 | Force applied |
+| 9–10 | Run time (stayed `0` in free use) |
+| 11 | Heart-rate sensor: `0` off, `1` on, `2` streaming |
+| 12 | Error bits: 0 battery, 1 motor, 2 HR module, 3 LED, 4 cold, 5 vibration, 6 heat (bits 1, 3–6 are overheat) |
+| 13–14 | Target RPM: levels 1–4 are 1750, 1900, 2100, 2200; the app caps it at 2400 |
+| 19 | Battery % in bits 0–6, charging in bit 7 |
+| 20–24 | Buzzer, haptic groups 1–2, breathing phase and count |
+| 25+ | Level bytes: high nibble is the kind, low nibble the level |
+
+Level kinds are `1` motor, `2` LED, `4` cold, `6` vibration, `7` heat, `8`
+haptic group 1, `9` buzzer, `A` heart-rate sensor and `F` haptic group 2. A
+cold, vibration or heat level byte is present only while that smart
+attachment is fitted.
+
+### Control (`0x02`)
+
+The payload is `<kind> <mode> 00 00 <hi> <lo> 00 00 <haptic>`:
+
+| Action | Payload |
+| --- | --- |
+| Run at RPM | `01 00 00 00 <rpm:u16> 00 00 00` |
+| Run at level 1–5, or `0` to stop the motor only | `01 01 00 00 00 <level> 00 00 00` |
+| Heat level, `0` is off | `07 01 00 00 00 <level> 00 00 00` |
+| Cold level | `04 01 00 00 00 <level> 00 00 00` |
+| Vibration level | `06 01 00 00 00 <level> 00 00 00` |
+| LED on/off | `02 01 00 00 00 <0/1> 00 00 00` |
+| Resume / pause / stop everything | `FF FD …`, `FF FE …`, `FF FF …` (rest zero) |
+
+Starting from standby with an RPM or level command starts the motor. Heat
+works without the motor running. Stop (`FF FF`) also turns off the heat and
+the LED, while motor level `0` leaves them on. Everything except speed level 5
+and the cold and vibration levels was tried on a real gun.
+
+## Development
+
+```sh
+uv venv --python 3.14 .venv
+uv pip install --python .venv/bin/python -r requirements-test.txt
+.venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/pytest -q
+```
+
+GitHub Actions run the same checks, plus hassfest and the HACS action that
+the Marketplace catalog requires, on every push.
+
+The `tools/` directory has the scripts used to reverse engineer the gun. They
+need [bleak](https://github.com/hbldh/bleak) and run on any computer with
+Bluetooth. Turn off **Auto-connect** first if Home Assistant holds the gun.
+
+- `tools/query.py [--auto] [--records N] [--listen S]` sends only read
+  commands and decodes the replies.
+- `tools/control.py STEP…` sends control commands, for example
+  `control.py rpm=1750 sleep=4 level=3 sleep=4 stop`. It always sends stop
+  before disconnecting when it has moved the motor.
+
+Raw captures go in `tools/captures/`, which is gitignored.

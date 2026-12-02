@@ -1,0 +1,85 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Choose the Theragun to set up. If it is missing, switch it on so it advertises over Bluetooth, and close the Therabody app.",
+        "data": {
+          "address": "Device"
+        }
+      },
+      "bluetooth_confirm": {
+        "description": "Set up {name}?"
+      }
+    },
+    "abort": {
+      "already_configured": "This Theragun is already configured.",
+      "no_devices_found": "No supported Theragun was found. Switch it on and close the Therabody app, then try again.",
+      "not_supported": "This Bluetooth device is not a supported Theragun."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "button": {
+      "stop": {
+        "name": "Stop"
+      }
+    },
+    "number": {
+      "speed_level": {
+        "name": "Speed level"
+      },
+      "heat_level": {
+        "name": "Heat level"
+      },
+      "cold_level": {
+        "name": "Cold level"
+      },
+      "vibration_level": {
+        "name": "Vibration level"
+      }
+    },
+    "sensor": {
+      "state": {
+        "name": "State",
+        "state": {
+          "standby": "Standby",
+          "active": "Active",
+          "paused": "Paused",
+          "routine": "Routine",
+          "locked": "Locked"
+        }
+      },
+      "motor_speed": {
+        "name": "Motor speed"
+      },
+      "force": {
+        "name": "Force"
+      },
+      "smart_attachment": {
+        "name": "Smart attachment",
+        "state": {
+          "none": "None",
+          "heat": "Heat",
+          "cold": "Cold",
+          "vibration": "Vibration"
+        }
+      }
+    },
+    "switch": {
+      "motor": {
+        "name": "Motor"
+      },
+      "led": {
+        "name": "LED light"
+      },
+      "auto_connect": {
+        "name": "Auto-connect"
+      }
+    }
+  }
+}
