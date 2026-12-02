@@ -289,8 +289,15 @@ async def test_experimental_model_gets_its_features(hass, ble, gun):
 
     lock = f"switch.{prefix}_lock"
     await call(hass, "switch", "turn_on", lock)
-    assert gun.writes[-1].hex() == "aa58560101"
+    assert [write.hex() for write in gun.writes[-2:]] == ["aa58560101", "aa101000"]
     assert (state(hass, lock), state(hass, f"sensor.{prefix}_state")) == (STATE_ON, "locked")
+    await call(hass, "switch", "turn_off", lock)
+    assert state(hass, lock) == STATE_OFF
+
+    # Seen on the PRO Plus: the command is ignored, which only the status shows.
+    gun.lockable = False
+    with pytest.raises(HomeAssistantError, match="did not lock"):
+        await call(hass, "switch", "turn_on", lock)
 
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, ADDRESS), entry.entry_id)
     assert device.model == "Theragun Mini Plus"

@@ -88,6 +88,7 @@ class FakeGun:
         self.status = bytearray(IDLE)
         self.control_result = 0x01
         self.paused_level = 0
+        self.lockable = True
         self.heart_rate = heart_rate_report(55, 77)
         self.write_gatt_char = AsyncMock(side_effect=self.write)
         self.start_notify = AsyncMock(side_effect=self.subscribe)
@@ -113,8 +114,10 @@ class FakeGun:
         elif command == 0x48:
             answer = self.heart_rate_updates(payload[0])
         elif command == 0x56:
-            self.status[0] = 5 if payload[0] else 0
-            answer = [reply(0x56, b"\x01"), reply(0x10, bytes(self.status))]
+            # No reply, as with the PRO Plus; only the status shows the lock.
+            if self.lockable:
+                self.status[0] = 5 if payload[0] else 0
+            answer = []
         else:
             answer = [reply(command, b"\x01")]
         for frame in answer:
@@ -197,7 +200,8 @@ class FakeGun:
 
 
 @pytest.fixture
-def gun():
+def gun(monkeypatch):
+    monkeypatch.setattr(f"{DEVICE}.LOCK_SETTLE", {True: 0, False: 0})
     return FakeGun()
 
 

@@ -87,7 +87,7 @@ start with the area instead, like `sensor.living_room_theragun_pro_plus_battery`
 | Heart rate | In beats per minute, while the monitor is on |
 | Heart-rate signal | How well the sensor sees your fingertip, 0–100. A reading needs about 70 |
 | Heart rate variability | HRV (RMSSD, in ms). Disabled by default |
-| Lock | Locks the gun. Only on the experimental models that the Therabody app offers it for: the PRO Plus ignores it |
+| Lock | Locks the gun. Only on the experimental models that the Therabody app offers it for. Not on the PRO Plus: there the command doesn't reliably lock the gun, and disrupts its status reports |
 | Problem | On when the gun reports a fault. The `errors` attribute lists them, such as `motor_overheat` |
 | Connected | Whether Home Assistant holds the gun's connection |
 | Auto-connect | Turn off to leave the gun free for the Therabody app |
@@ -252,9 +252,8 @@ generation PRO and Elite, use a different protocol and are not supported.
 
 - Only the PRO Plus has been tested. See [Supported models](#supported-models).
 - The gun's usage history is not read. It returned no records in testing.
-- Speed level 5 (2400 rpm), the cold and vibration attachments, heart rate
-  variability, and the lock come from the Therabody app and were not tried on a
-  real gun.
+- The cold and vibration attachments, heart rate variability, and the lock
+  come from the Therabody app and were not tried on a real gun.
 
 ## Not affiliated with Therabody
 
@@ -332,10 +331,15 @@ are big-endian.
 | `0x4E` | Read locale | none | `1` = English |
 | `0x50` | Read profile count | none | |
 | `0x55` | Auto status | `01` on, `00` off | Status pushes every ~300 ms while active, on change when idle |
-| `0x56` | Lock | `01` lock, `00` unlock | The PRO Plus does not answer. The app only offers it on the Prime Plus 6, G6 Prime, SENSE2 and the Minis |
+| `0x56` | Lock | `01` lock, `00` unlock | No reply. The app only offers it on the Prime Plus 6, G6 Prime, SENSE2 and the Minis, and checks for state `5` in the status after it. See below for the PRO Plus |
 | `0x57` | Configure | Same as control | Defined in the app, but nothing in the app calls it |
 
 Usage-record operation `0xFF` deletes the gun's history. The tools never send it.
+
+On the PRO Plus, `0x56 01` got no reply in three tries and did not reliably
+lock the gun. Once the gun stopped answering altogether and its center button
+did nothing, until reconnecting. Once the motor ran as usual while the gun sent
+only state changes, with the motor speed at 0, until unlocking.
 
 ### Status frame (`0x10`, 29-byte payload)
 
@@ -349,7 +353,7 @@ Offsets count from the `BB` byte.
 | 9–10 | Run time (stayed `0` in free use) |
 | 11 | Heart-rate sensor: `0` off, `1` on, `2` streaming |
 | 12 | Error bits: 0 battery, 1 motor, 2 HR module, 3 LED, 4 cold, 5 vibration, 6 heat (bits 1, 3–6 are overheat) |
-| 13–14 | Target RPM: levels 1–4 are 1750, 1900, 2100, 2200; the app caps it at 2400 |
+| 13–14 | Target RPM: levels 1–5 are 1750, 1900, 2100, 2200 and 2400 |
 | 19 | Battery % in bits 0–6, charging in bit 7 |
 | 20–24 | Buzzer, haptic groups 1–2, breathing phase and count |
 | 25+ | Level bytes: high nibble is the kind, low nibble the level |
@@ -378,7 +382,8 @@ Starting from standby with an RPM or level command starts the motor. An RPM
 between levels shows as the nearest level: 2000 as level 2, 2350 as level 4.
 Heat works without the motor running. Stop (`FF FF`) also turns off the heat
 and the LED, while motor level `0` leaves them on. Everything except speed
-level 5 and the cold and vibration levels was tried on a real gun.
+level 5 by command and the cold and vibration levels was tried on a real
+gun; level 5 was seen from the gun's own buttons.
 
 ### Heart rate (`0x48`, 88-byte payload)
 

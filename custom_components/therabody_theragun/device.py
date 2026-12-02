@@ -67,6 +67,8 @@ from .protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 CONNECTION_ERRORS = (BleakError, TimeoutError, OSError, EOFError, ProtocolError)
+# Seconds the Therabody app waits after locking and unlocking before checking the status.
+LOCK_SETTLE = {True: 0.5, False: 3.0}
 
 
 @dataclass(slots=True)
@@ -467,10 +469,23 @@ class TheragunDevice:
             await self._async_control(heart_rate_sensor_control(False), description)
 
     async def async_set_lock(self, locked: bool) -> None:
-        description = "the lock command" if locked else "the unlock command"
-        reply = await self._async_command(Command.LOCK, bytes([locked]), description)
-        if not control_succeeded(reply):
-            raise HomeAssistantError(f"The Theragun rejected {description} ({reply.hex()})")
+        """Lock or unlock as the Therabody app does: send, wait, then check the status."""
+        action = "lock" if locked else "unlock"
+        async with self._command_lock:
+            client = self._require_client()
+            try:
+                # Guns don't reliably answer this command, so its reply is not awaited.
+                await client.write_gatt_char(
+                    WRITE_UUID, encode_frame(Command.LOCK, bytes([locked])), response=False
+                )
+                await asyncio.sleep(LOCK_SETTLE[locked])
+                status = decode_status(await self._async_request(client, Command.STATUS))
+            except (BleakError, TimeoutError, ProtocolError) as err:
+                raise HomeAssistantError(
+                    f"Could not {action} the Theragun: {err or 'no answer'}"
+                ) from err
+        if (status.state == "locked") != locked:
+            raise HomeAssistantError(f"The Theragun did not {action}")
 
     async def async_set_attachment_level(self, kind: Kind, level: int) -> None:
         await self._async_control(

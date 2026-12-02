@@ -2,7 +2,7 @@
 
 Usage: control.py STEP...
 Steps: rpm=N  level=N  heat=N  led=0|1  hr=0|1  hrupdates=0|1  lock=0|1  haptic=smart|off
-       pause  resume  stop  sleep=SECONDS  raw=HEX
+       pause  resume  stop  status  sleep=SECONDS  raw=HEX
 Example: control.py rpm=1750 sleep=4 level=3 sleep=4 stop
 Sends stop before disconnecting whenever a motor step was sent, and unlocks
 the gun whenever a lock step was sent.
@@ -15,6 +15,7 @@ from bleak import BleakClient, BleakScanner
 from query import (
     CMD_HEART_RATE,
     CMD_LOCK,
+    CMD_STATUS,
     CMD_STATUS_AUTO,
     NOTIFY_CHAR,
     WRITE_CHAR,
@@ -63,6 +64,8 @@ def build(step: str) -> bytes | float:
         return frame(CMD_LOCK, bytes([int(value)]))
     if key in ("pause", "resume", "stop"):
         return control(KIND_RUN, {"pause": RUN_PAUSE, "resume": RUN_RESUME, "stop": RUN_STOP}[key])
+    if key == "status":
+        return frame(CMD_STATUS)
     if key == "raw":
         return bytes.fromhex(value)
     raise SystemExit(f"Unknown step {step!r}")
