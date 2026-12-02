@@ -27,7 +27,6 @@ NOTIFY_UUID = _uuid16(0xFFE1)
 WRITE_UUID = _uuid16(0xFFE2)
 MODEL_SERVICE_DATA_UUID = _uuid16(0x2BEA)
 
-SUPPORTED_NAMES = frozenset({"Theragun PRO Plus"})
 SUPPORTED_MODEL_CODES = frozenset({b"TB-TG-PRO6"})
 
 COMMAND_HEAD = 0xAA
@@ -39,7 +38,9 @@ class Command(IntEnum):
     STATUS = 0x10
     VERSION = 0x20
     SET_CLOCK = 0x42
+    HEART_RATE = 0x48
     AUTO_STATUS = 0x55
+    LOCK = 0x56
 
 
 class Kind(IntEnum):
@@ -50,6 +51,7 @@ class Kind(IntEnum):
     COLD = 0x4
     VIBRATION = 0x6
     HEAT = 0x7
+    HEART_RATE = 0xA
 
 
 class RunAction(IntEnum):
@@ -59,6 +61,7 @@ class RunAction(IntEnum):
 
 
 RUN_CONTROL = 0xFF
+SPEED_MODE = 0x00
 LEVEL_MODE = 0x01
 
 STATES = {0: "standby", 1: "active", 2: "paused", 4: "routine", 5: "locked"}
@@ -72,12 +75,55 @@ ERRORS = (
     "heat_overheat",
 )
 ATTACHMENTS = {Kind.COLD: "cold", Kind.VIBRATION: "vibration", Kind.HEAT: "heat"}
-SPEED_LEVELS = 5
+SPEED_MIN = 1750
+SPEED_MAX = 2400
+SPEED_STEP = 50
 ATTACHMENT_LEVELS = 3
 
 STATUS_MIN_LENGTH = 16
 STATUS_LEVELS_OFFSET = 21
 VERSION_MIN_LENGTH = 10
+HEART_RATE_MIN_LENGTH = 78
+
+
+@dataclass(frozen=True, slots=True)
+class Model:
+    """A gun on this protocol, and what the Therabody app offers for it."""
+
+    # The Bluetooth name the gun advertises, which is also the app's model ID.
+    name: str
+    speed_levels: int = 5
+    attachments: bool = False
+    led: bool = False
+    heart_rate: bool = False
+    lock: bool = False
+    tested: bool = False
+
+    @property
+    def title(self) -> str:
+        return self.name if self.name.startswith("Theragun") else f"Theragun {self.name}"
+
+
+# Only the PRO Plus is tested. Speed level counts of the others are from their
+# product specifications; the features are the ones the Therabody app shows.
+MODELS = (
+    Model("Theragun PRO Plus", attachments=True, led=True, heart_rate=True, tested=True),
+    Model("Theragun Prime Plus 6", attachments=True, lock=True),
+    Model("Theragun G6 Prime", lock=True),
+    Model("Theragun SENSE", heart_rate=True),
+    Model("Theragun SENSE2", heart_rate=True, lock=True),
+    Model("Mini (3rd Gen)", speed_levels=3, lock=True),
+    Model("Mini Plus", speed_levels=3, attachments=True, lock=True),
+)
+PRO_PLUS = MODELS[0]
+
+
+def find_model(name: str | None) -> Model | None:
+    """The model a gun advertising this name is, matched as the app does: ignoring case."""
+    if not name:
+        return None
+    key = name.strip().casefold()
+    return next((model for model in MODELS if model.name.casefold() == key), None)
 
 
 class ProtocolError(ValueError):
@@ -140,6 +186,7 @@ class Status:
     battery: int
     charging: bool
     errors: tuple[str, ...]
+    heart_rate_sensor: int = 0
     levels: Mapping[int, int] = field(default_factory=dict)
 
     @property
@@ -160,9 +207,22 @@ class Status:
         # The Therabody app never runs the motor with the cold or vibration attachment.
         return self.attachment not in (Kind.COLD, Kind.VIBRATION)
 
+    @property
+    def heart_rate_on(self) -> bool:
+        return self.heart_rate_sensor != 0
+
     def without_readings(self) -> Status:
         """The status without the values that change continuously while running."""
         return replace(self, motor_speed=0, force=0)
+
+
+@dataclass(frozen=True, slots=True)
+class HeartRate:
+    """A heart-rate report. The gun sends 0 until it has a reading."""
+
+    bpm: int | None
+    hrv: int | None
+    signal: int
 
 
 def decode_status(payload: bytes) -> Status:
@@ -177,8 +237,18 @@ def decode_status(payload: bytes) -> Status:
         battery=payload[15] & 0x7F,
         charging=bool(payload[15] & 0x80),
         errors=tuple(name for bit, name in enumerate(ERRORS) if payload[8] >> bit & 1),
+        heart_rate_sensor=payload[7],
         levels=levels,
     )
+
+
+def decode_heart_rate(payload: bytes) -> HeartRate:
+    """Decode a heart-rate report: 65 raw pulse samples, then the readings."""
+    if len(payload) < HEART_RATE_MIN_LENGTH:
+        raise ProtocolError(
+            f"Heart rate is {len(payload)} bytes, expected {HEART_RATE_MIN_LENGTH}+"
+        )
+    return HeartRate(bpm=payload[65] or None, hrv=payload[77] or None, signal=payload[76])
 
 
 def decode_firmware_version(payload: bytes) -> str:
@@ -203,11 +273,18 @@ def _control(kind: int, mode: int, value: int = 0) -> bytes:
     return bytes([kind, mode, 0, 0, value >> 8 & 0xFF, value & 0xFF, 0, 0, 0])
 
 
-def speed_level_control(level: int) -> bytes:
-    """Run the motor at speed level 1–5, starting it if needed."""
-    if not 1 <= level <= SPEED_LEVELS:
-        raise ValueError(f"Speed level must be 1–{SPEED_LEVELS}")
+def speed_level_control(level: int, levels: int = PRO_PLUS.speed_levels) -> bytes:
+    """Run the motor at a speed level, starting it if needed."""
+    if not 1 <= level <= levels:
+        raise ValueError(f"Speed level must be 1–{levels}")
     return _control(Kind.MOTOR, LEVEL_MODE, level)
+
+
+def speed_control(rpm: int) -> bytes:
+    """Run the motor at an exact speed, starting it if needed."""
+    if not SPEED_MIN <= rpm <= SPEED_MAX:
+        raise ValueError(f"Speed must be {SPEED_MIN}–{SPEED_MAX} rpm")
+    return _control(Kind.MOTOR, SPEED_MODE, rpm)
 
 
 def motor_off_control() -> bytes:
@@ -217,6 +294,11 @@ def motor_off_control() -> bytes:
 
 def led_control(on: bool) -> bytes:
     return _control(Kind.LED, LEVEL_MODE, int(on))
+
+
+def heart_rate_sensor_control(on: bool) -> bytes:
+    """Switch the heart-rate sensor on; reports also need Command.HEART_RATE."""
+    return _control(Kind.HEART_RATE, SPEED_MODE, int(on))
 
 
 def attachment_level_control(kind: Kind, level: int) -> bytes:
@@ -238,6 +320,6 @@ def control_succeeded(payload: bytes) -> bool:
 
 def is_supported_advertisement(name: str | None, service_data: Mapping[str, bytes]) -> bool:
     return (
-        name in SUPPORTED_NAMES
+        find_model(name) is not None
         or service_data.get(MODEL_SERVICE_DATA_UUID) in SUPPORTED_MODEL_CODES
     )

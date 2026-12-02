@@ -1,4 +1,4 @@
-"""Motor and LED on/off, and releasing the gun for the Therabody app."""
+"""Motor, LED, heart-rate monitor and lock, and releasing the gun for the Therabody app."""
 
 from __future__ import annotations
 
@@ -15,6 +15,10 @@ from .entity import TheragunEntity
 
 MOTOR = SwitchEntityDescription(key="motor", translation_key="motor")
 LED = SwitchEntityDescription(key="led", translation_key="led")
+HEART_RATE_MONITOR = SwitchEntityDescription(
+    key="heart_rate_monitor", translation_key="heart_rate_monitor"
+)
+LOCK = SwitchEntityDescription(key="lock", translation_key="lock")
 AUTO_CONNECT = SwitchEntityDescription(
     key="auto_connect",
     translation_key="auto_connect",
@@ -28,13 +32,18 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     device = entry.runtime_data
-    async_add_entities(
-        [
-            TheragunMotor(device, entry, MOTOR),
-            TheragunLed(device, entry, LED),
-            TheragunAutoConnect(device, entry, AUTO_CONNECT),
-        ]
-    )
+    model = device.model
+    entities: list[SwitchEntity] = [
+        TheragunMotor(device, entry, MOTOR),
+        TheragunAutoConnect(device, entry, AUTO_CONNECT),
+    ]
+    if model.led:
+        entities.append(TheragunLed(device, entry, LED))
+    if model.heart_rate:
+        entities.append(TheragunHeartRateMonitor(device, entry, HEART_RATE_MONITOR))
+    if model.lock:
+        entities.append(TheragunLock(device, entry, LOCK))
+    async_add_entities(entities)
 
 
 class TheragunMotor(TheragunEntity, SwitchEntity):
@@ -70,6 +79,36 @@ class TheragunLed(TheragunEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.device.async_set_led(False)
+
+
+class TheragunHeartRateMonitor(TheragunEntity, SwitchEntity):
+    """Measures heart rate while a fingertip rests on the sensor in the handle."""
+
+    @property
+    def is_on(self) -> bool | None:
+        status = self.device.status
+        return None if status is None else status.heart_rate_on
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.device.async_set_heart_rate_monitor(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.device.async_set_heart_rate_monitor(False)
+
+
+class TheragunLock(TheragunEntity, SwitchEntity):
+    """Locks the gun, as the Therabody app does for the models that offer it."""
+
+    @property
+    def is_on(self) -> bool | None:
+        status = self.device.status
+        return None if status is None else status.state == "locked"
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.device.async_set_lock(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.device.async_set_lock(False)
 
 
 class TheragunAutoConnect(TheragunEntity, SwitchEntity):

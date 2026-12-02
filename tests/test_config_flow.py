@@ -62,3 +62,14 @@ async def test_user_without_devices_and_duplicate_discovery(hass, entry):
         DOMAIN, context={"source": SOURCE_BLUETOOTH}, data=service_info()
     )
     assert result["reason"] == "already_configured"
+
+
+async def test_experimental_models_are_discovered(hass):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_BLUETOOTH}, data=service_info(name="Mini Plus")
+    )
+    assert result["step_id"] == "bluetooth_confirm"
+    with setup_entry():
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["title"] == "Theragun Mini Plus"
+    assert result["data"] == {CONF_ADDRESS: ADDRESS, CONF_NAME: "Mini Plus"}

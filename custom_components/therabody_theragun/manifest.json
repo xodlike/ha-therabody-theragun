@@ -5,16 +5,48 @@
     {
       "local_name": "Theragun PRO Plus",
       "connectable": true
+    },
+    {
+      "local_name": "Theragun Prime Plus 6",
+      "connectable": true
+    },
+    {
+      "local_name": "Theragun G6 Prime",
+      "connectable": true
+    },
+    {
+      "local_name": "Theragun SENSE",
+      "connectable": true
+    },
+    {
+      "local_name": "Theragun SENSE2",
+      "connectable": true
+    },
+    {
+      "local_name": "Mini (3rd Gen)",
+      "service_uuid": "0000ffe0-0000-1000-8000-00805f9b34fb",
+      "connectable": true
+    },
+    {
+      "local_name": "Mini Plus",
+      "service_uuid": "0000ffe0-0000-1000-8000-00805f9b34fb",
+      "connectable": true
     }
   ],
-  "categories": ["health_wellbeing"],
-  "codeowners": ["@xodlike"],
+  "categories": [
+    "health_wellbeing"
+  ],
+  "codeowners": [
+    "@xodlike"
+  ],
   "config_flow": true,
-  "dependencies": ["bluetooth_adapters"],
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
   "documentation": "https://github.com/xodlike/ha-therabody-theragun",
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/xodlike/ha-therabody-theragun/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

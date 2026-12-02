@@ -3,6 +3,12 @@
     "button": {
       "stop": {
         "default": "mdi:stop-circle-outline"
+      },
+      "pause": {
+        "default": "mdi:pause"
+      },
+      "resume": {
+        "default": "mdi:play"
       }
     },
     "number": {
@@ -17,6 +23,9 @@
       },
       "vibration_level": {
         "default": "mdi:vibrate"
+      },
+      "speed": {
+        "default": "mdi:speedometer-medium"
       }
     },
     "sensor": {
@@ -31,6 +40,15 @@
       },
       "smart_attachment": {
         "default": "mdi:puzzle"
+      },
+      "heart_rate": {
+        "default": "mdi:heart-pulse"
+      },
+      "heart_rate_variability": {
+        "default": "mdi:pulse"
+      },
+      "heart_rate_signal": {
+        "default": "mdi:signal"
       }
     },
     "switch": {
@@ -42,6 +60,15 @@
       },
       "auto_connect": {
         "default": "mdi:bluetooth-connect"
+      },
+      "heart_rate_monitor": {
+        "default": "mdi:heart-pulse"
+      },
+      "lock": {
+        "default": "mdi:lock-open-variant",
+        "state": {
+          "on": "mdi:lock"
+        }
       }
     }
   }

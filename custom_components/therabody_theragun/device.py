@@ -38,22 +38,30 @@ from .const import (
 )
 from .protocol import (
     ATTACHMENTS,
+    HEART_RATE_MIN_LENGTH,
     NOTIFY_UUID,
+    PRO_PLUS,
     WRITE_UUID,
     Command,
     FrameReader,
+    HeartRate,
     Kind,
+    Model,
     ProtocolError,
     RunAction,
     Status,
     attachment_level_control,
     control_succeeded,
     decode_firmware_version,
+    decode_heart_rate,
     decode_status,
     encode_frame,
+    find_model,
+    heart_rate_sensor_control,
     led_control,
     motor_off_control,
     run_control,
+    speed_control,
     speed_level_control,
 )
 
@@ -66,6 +74,7 @@ class DeviceState:
     """Latest values reported by the gun."""
 
     status: Status | None = None
+    heart_rate: HeartRate | None = None
     firmware: str | None = None
 
 
@@ -87,6 +96,7 @@ class TheragunDevice:
         self.hass = hass
         self.address = address
         self.name = name
+        self.model: Model = find_model(name) or PRO_PLUS
         self.auto_connect = auto_connect
         self.state = DeviceState()
         self.raw: dict[str, str] = {}
@@ -303,6 +313,7 @@ class TheragunDevice:
         self._client = None
         self._ready = False
         self.state.status = None
+        self.state.heart_rate = None
         self._async_cancel_idle()
         for future in self._pending.values():
             if not future.done():
@@ -333,6 +344,11 @@ class TheragunDevice:
                     self._update_status(decode_status(frame.payload))
                 except ProtocolError as err:
                     _LOGGER.debug("Ignoring status: %s", err)
+            elif (
+                frame.command == Command.HEART_RATE and len(frame.payload) >= HEART_RATE_MIN_LENGTH
+            ):
+                self.state.heart_rate = decode_heart_rate(frame.payload)
+                self._publish()
             future = self._pending.get(frame.command)
             if future is not None and not future.done():
                 future.set_result(frame.payload)
@@ -343,7 +359,10 @@ class TheragunDevice:
         self.state.status = status
         if status.speed_level:
             self.speed_level = status.speed_level
-        if status.state != "standby":
+        if not status.heart_rate_on:
+            self.state.heart_rate = None
+        # The gun reports standby while it measures heart rate.
+        if status.state != "standby" or status.heart_rate_on:
             self._async_cancel_idle()
         elif self._cancel_idle is None:
             self._cancel_idle = async_call_later(
@@ -403,11 +422,21 @@ class TheragunDevice:
             self.speed_level = level
             self._publish()
             return
-        await self._async_control(speed_level_control(level), f"speed level {level}")
+        await self._async_control(
+            speed_level_control(level, self.model.speed_levels), f"speed level {level}"
+        )
+
+    async def async_set_speed(self, rpm: int) -> None:
+        """Change the running motor's speed to an exact value."""
+        if not self._require_motor().speed_level:
+            raise HomeAssistantError("Start the motor before setting its speed")
+        await self._async_control(speed_control(rpm), f"speed {rpm} rpm")
 
     async def async_start_motor(self) -> None:
         self._require_motor()
-        await self._async_control(speed_level_control(self.speed_level), "the start command")
+        await self._async_control(
+            speed_level_control(self.speed_level, self.model.speed_levels), "the start command"
+        )
 
     async def async_stop_motor(self) -> None:
         await self._async_control(motor_off_control(), "the motor stop command")
@@ -415,8 +444,33 @@ class TheragunDevice:
     async def async_stop_all(self) -> None:
         await self._async_control(run_control(RunAction.STOP), "the stop command")
 
+    async def async_pause(self) -> None:
+        await self._async_control(run_control(RunAction.PAUSE), "the pause command")
+
+    async def async_resume(self) -> None:
+        await self._async_control(run_control(RunAction.RESUME), "the resume command")
+
     async def async_set_led(self, on: bool) -> None:
         await self._async_control(led_control(on), f"LED {'on' if on else 'off'}")
+
+    async def async_set_heart_rate_monitor(self, on: bool) -> None:
+        """Switch the heart-rate sensor and its reports on or off together."""
+        description = f"heart-rate monitor {'on' if on else 'off'}"
+        if on:
+            await self._async_control(heart_rate_sensor_control(True), description)
+            # The gun answers with its first report, or 00 when it refuses.
+            reply = await self._async_command(Command.HEART_RATE, b"\x01", description)
+            if reply == b"\x00":
+                raise HomeAssistantError(f"The Theragun rejected {description}")
+        else:
+            await self._async_command(Command.HEART_RATE, b"\x00", description)
+            await self._async_control(heart_rate_sensor_control(False), description)
+
+    async def async_set_lock(self, locked: bool) -> None:
+        description = "the lock command" if locked else "the unlock command"
+        reply = await self._async_command(Command.LOCK, bytes([locked]), description)
+        if not control_succeeded(reply):
+            raise HomeAssistantError(f"The Theragun rejected {description} ({reply.hex()})")
 
     async def async_set_attachment_level(self, kind: Kind, level: int) -> None:
         await self._async_control(
@@ -437,13 +491,16 @@ class TheragunDevice:
         return status
 
     async def _async_control(self, payload: bytes, description: str) -> None:
+        reply = await self._async_command(Command.CONTROL, payload, description)
+        if not control_succeeded(reply):
+            raise HomeAssistantError(f"The Theragun rejected {description} ({reply.hex()})")
+
+    async def _async_command(self, command: Command, payload: bytes, description: str) -> bytes:
         async with self._command_lock:
             client = self._require_client()
             try:
-                reply = await self._async_request(client, Command.CONTROL, payload)
+                return await self._async_request(client, command, payload)
             except (BleakError, TimeoutError) as err:
                 raise HomeAssistantError(
-                    f"Could not send {description} to the Theragun: {err}"
+                    f"Could not send {description} to the Theragun: {err or 'no answer'}"
                 ) from err
-        if not control_succeeded(reply):
-            raise HomeAssistantError(f"The Theragun rejected {description} ({reply.hex()})")

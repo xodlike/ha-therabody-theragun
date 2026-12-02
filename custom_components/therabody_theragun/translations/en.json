@@ -27,6 +27,12 @@
     "button": {
       "stop": {
         "name": "Stop"
+      },
+      "pause": {
+        "name": "Pause"
+      },
+      "resume": {
+        "name": "Resume"
       }
     },
     "number": {
@@ -41,6 +47,9 @@
       },
       "vibration_level": {
         "name": "Vibration level"
+      },
+      "speed": {
+        "name": "Target speed"
       }
     },
     "sensor": {
@@ -68,6 +77,15 @@
           "cold": "Cold",
           "vibration": "Vibration"
         }
+      },
+      "heart_rate": {
+        "name": "Heart rate"
+      },
+      "heart_rate_variability": {
+        "name": "Heart rate variability"
+      },
+      "heart_rate_signal": {
+        "name": "Heart-rate signal"
       }
     },
     "switch": {
@@ -79,6 +97,12 @@
       },
       "auto_connect": {
         "name": "Auto-connect"
+      },
+      "heart_rate_monitor": {
+        "name": "Heart-rate monitor"
+      },
+      "lock": {
+        "name": "Lock"
       }
     }
   }

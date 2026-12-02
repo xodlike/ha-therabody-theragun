@@ -7,7 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityDescription
 
-from .const import DOMAIN, MANUFACTURER, MODEL
+from .const import DOMAIN, MANUFACTURER
 from .device import TheragunDevice
 
 
@@ -28,7 +28,7 @@ class TheragunEntity(Entity):
             connections={(CONNECTION_BLUETOOTH, device.address)},
             name=entry.title,
             manufacturer=MANUFACTURER,
-            model=MODEL,
+            model=device.model.title,
         )
 
     @property

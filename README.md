@@ -2,11 +2,12 @@
 
 # Therabody Theragun for Home Assistant
 
-Use a Theragun PRO Plus massage gun from Home Assistant over Bluetooth. See
-its battery, charging and what it is doing; start and stop the motor, change
-its speed, set the heat, cold or vibration attachment, and turn the LED light
-on or off. There is no account, cloud or app in between: the gun talks to Home
-Assistant directly, through a Bluetooth adapter or an ESPHome Bluetooth proxy.
+Use a Theragun massage gun from Home Assistant over Bluetooth. See its battery,
+charging and what it is doing; start, pause and stop the motor and set its
+speed; set the heat, cold or vibration attachment; turn the LED light on or
+off; and read your heart rate from the sensor in the handle. There is no
+account, cloud or app in between: the gun talks to Home Assistant directly,
+through a Bluetooth adapter or an ESPHome Bluetooth proxy.
 
 This is a community project. It is
 [not affiliated with Therabody](#not-affiliated-with-therabody).
@@ -14,7 +15,8 @@ This is a community project. It is
 > [!NOTE]
 > **Status: early, and tested on one gun.** It was built and tested with one
 > Theragun PRO Plus (firmware 1.0.4) through an ESPHome Bluetooth proxy, on
-> Home Assistant 2026.11. Please [open an issue](https://github.com/xodlike/ha-therabody-theragun/issues)
+> Home Assistant 2026.11. Other models are [experimental](#supported-models).
+> Please [open an issue](https://github.com/xodlike/ha-therabody-theragun/issues)
 > with the integration's diagnostics if yours behaves differently.
 
 ## What you need
@@ -24,8 +26,9 @@ This is a community project. It is
   a Bluetooth adapter on the Home Assistant machine, or an
   [ESPHome Bluetooth proxy](https://esphome.io/components/bluetooth_proxy.html)
   with `active: true`.
-- A Theragun PRO Plus. No pairing, account or key is needed. Close the
-  Therabody app first if it is connected to the gun.
+- A Theragun PRO Plus, or one of the [experimental models](#supported-models).
+  No pairing, account or key is needed. Close the Therabody app first if it is
+  connected to the gun.
 
 <!-- ha-marketplace:exclude-start -->
 ## Install
@@ -71,27 +74,53 @@ start with the area instead, like `sensor.living_room_theragun_pro_plus_battery`
 | State | `standby`, `active` (anything running: motor, attachment or LED), `paused`, `routine` or `locked` |
 | Battery, Charging | |
 | Motor | Starts the motor at the **Speed level**. Turning it off stops only the motor: heat, cold, vibration and the LED keep going |
-| Speed level | 1–5 (1750–2400 percussions per minute). While the motor runs, it changes the speed. While it is stopped, it sets the speed the **Motor** switch starts at, and does not start the motor |
+| Speed level | 1–5 (1750–2400 percussions per minute; 1–3 on the Minis). While the motor runs, it changes the speed. While it is stopped, it sets the speed the **Motor** switch starts at, and does not start the motor |
+| Target speed | The exact speed of the running motor, 1750–2400 rpm in steps of 50, for speeds between the levels. Available while the motor runs |
 | Motor speed | The measured speed, in rpm |
+| Pause, Resume | Pause everything, and carry on where it left off. Each is available when it applies |
+| Stop | Turns off everything: motor, attachment and LED |
 | Force | How hard the gun is pressed against you, as the gun reports it (no unit) |
 | Smart attachment | `heat`, `cold`, `vibration`, or `none` for the plain attachments |
 | Heat level, Cold level, Vibration level | 0–3, where 0 is off. Each is available only while that attachment is fitted |
 | LED light | The LED light therapy |
-| Stop | Turns off everything: motor, attachment and LED |
+| Heart-rate monitor | Measures your heart rate. See [Heart rate](#heart-rate) |
+| Heart rate | In beats per minute, while the monitor is on |
+| Heart rate variability, Heart-rate signal | HRV (RMSSD, in ms), and the strength of the sensor's signal. Disabled by default |
+| Lock | Locks the gun. Only on the experimental models that the Therabody app offers it for: the PRO Plus ignores it |
 | Problem | On when the gun reports a fault. The `errors` attribute lists them, such as `motor_overheat` |
 | Connected | Whether Home Assistant holds the gun's connection |
 | Auto-connect | Turn off to leave the gun free for the Therabody app |
 
+Each gun only gets the entities its model has: see
+[Supported models](#supported-models).
+
 Like the Therabody app, the integration does not run the motor while the cold
-or vibration attachment is fitted, so **Motor** and **Speed level** are
-unavailable then.
+or vibration attachment is fitted, so **Motor**, **Speed level** and **Target
+speed** are unavailable then.
 
 Changes made with the gun's own buttons show up too, within about a second.
 
 > [!CAUTION]
-> **Motor** and **Speed level** start the gun from Home Assistant. Make sure
-> automations cannot start it when nobody is holding it: on a hard surface, a
-> running massage gun can walk off the edge.
+> **Motor**, **Speed level** and **Resume** start the gun from Home Assistant.
+> Make sure automations cannot start it when nobody is holding it: on a hard
+> surface, a running massage gun can walk off the edge.
+
+### Heart rate
+
+The PRO Plus has a heart-rate sensor, a small window on the main handle.
+
+1. Turn on **Heart-rate monitor**.
+2. Rest a fingertip lightly on the sensor window and keep still. Don't press
+   the gun's buttons.
+3. **Heart rate** shows a value after about 15 to 40 seconds, once the sensor
+   has a good signal, and updates as it gets more.
+4. Turn the monitor off when you are done.
+
+Turn on **Heart-rate signal** to see how good the signal is: the gun needs
+about 70 or more for a reading. **Heart rate variability** stayed unknown in
+testing; it may need a longer measurement. In testing, starting the motor with
+the gun's button switched the monitor off. Home Assistant does not let go of
+the gun while the monitor is on.
 
 ### When the gun is off
 
@@ -189,14 +218,37 @@ restart it for you.
    three dots menu and select **Uninstall**. If the gun is still set up, select
    **Delete and uninstall**.
 
+## Supported models
+
+The Therabody app uses the same Bluetooth protocol for seven Theraguns. Only
+the PRO Plus has been tried; the others are **experimental**. They are
+discovered by the name they advertise, and get the entities the Therabody app
+offers for them. The number of speed levels comes from each model's product
+specifications.
+
+| Model | Status | Speed levels | Smart attachments | LED | Heart rate | Lock |
+| --- | --- | --- | --- | --- | --- | --- |
+| Theragun PRO Plus | Tested | 5 | ✓ | ✓ | ✓ | |
+| Theragun Prime Plus 6 | Experimental | 5 | ✓ | | | ✓ |
+| Theragun G6 Prime | Experimental | 5 | | | | ✓ |
+| Theragun SENSE | Experimental | 5 | | | ✓ | |
+| Theragun SENSE2 | Experimental | 5 | | | ✓ | ✓ |
+| Theragun Mini (3rd Gen) | Experimental | 3 | | | | ✓ |
+| Theragun Mini Plus | Experimental | 3 | ✓ | | | ✓ |
+
+If you have one of the experimental models, please
+[open an issue](https://github.com/xodlike/ha-therabody-theragun/issues) and say
+what works and what doesn't, with the integration's diagnostics attached (see
+[Troubleshooting](#troubleshooting)). Older Theraguns, such as the 4th
+generation PRO and Elite, use a different protocol and are not supported.
+
 ## Limitations
 
-- Only the PRO Plus is supported. The Therabody app uses the same protocol for
-  the SENSE, SENSE2, Prime Plus 6, G6 Prime, Mini (3rd Gen) and Mini Plus, but
-  those are untested and are not discovered.
+- Only the PRO Plus has been tested. See [Supported models](#supported-models).
 - The gun's usage history is not read. It returned no records in testing.
-- Speed level 5 (2400 rpm) and the cold and vibration attachments come from
-  the Therabody app and were not tried on a real gun.
+- Speed level 5 (2400 rpm), the cold and vibration attachments, heart rate
+  variability, and the lock come from the Therabody app and were not tried on a
+  real gun.
 
 ## Not affiliated with Therabody
 
@@ -216,6 +268,11 @@ Therabody.
 The protocol comes from the Therabody Android app (`com.g4app` 16.2.0), where
 the PRO Plus is called `THERAGUN_F1` and uses the "TheragunF" protocol shared
 with the models above. Captured from a PRO Plus with firmware 1.0.4.
+
+The app recognizes each model by its advertised Bluetooth name, ignoring case,
+which equals the app's model ID: `Theragun PRO Plus`, `Theragun Prime Plus 6`,
+`Theragun G6 Prime`, `Theragun SENSE`, `Theragun SENSE2`, `Mini (3rd Gen)` and
+`Mini Plus`.
 
 ### Discovery
 
@@ -265,9 +322,11 @@ are big-endian.
 | `0x20` | Read version | none | Version frame; firmware at offsets 12–13, so `104` is 1.0.4 |
 | `0x41` | Usage records | `01 01 <index:u16> 00` | Record, or empty when none |
 | `0x42` | Set clock | Unix seconds, 4 bytes | `BB 44 42 01 01`. The app sends it on every connect |
+| `0x48` | Heart-rate reports | `01` on, `00` off | When on, heart-rate reports (below) every ~1.3 s; the first one is the reply. `00` when the sensor is off |
 | `0x4E` | Read locale | none | `1` = English |
 | `0x50` | Read profile count | none | |
 | `0x55` | Auto status | `01` on, `00` off | Status pushes every ~300 ms while active, on change when idle |
+| `0x56` | Lock | `01` lock, `00` unlock | The PRO Plus does not answer. The app only offers it on the Prime Plus 6, G6 Prime, SENSE2 and the Minis |
 | `0x57` | Configure | Same as control | Defined in the app, but nothing in the app calls it |
 
 Usage-record operation `0xFF` deletes the gun's history. The tools never send it.
@@ -300,18 +359,34 @@ The payload is `<kind> <mode> 00 00 <hi> <lo> 00 00 <haptic>`:
 
 | Action | Payload |
 | --- | --- |
-| Run at RPM | `01 00 00 00 <rpm:u16> 00 00 00` |
+| Run at RPM, 1750–2400 | `01 00 00 00 <rpm:u16> 00 00 00` |
 | Run at level 1–5, or `0` to stop the motor only | `01 01 00 00 00 <level> 00 00 00` |
 | Heat level, `0` is off | `07 01 00 00 00 <level> 00 00 00` |
 | Cold level | `04 01 00 00 00 <level> 00 00 00` |
 | Vibration level | `06 01 00 00 00 <level> 00 00 00` |
 | LED on/off | `02 01 00 00 00 <0/1> 00 00 00` |
+| Heart-rate sensor on/off | `0A 00 00 00 00 <0/1> 00 00 00` |
 | Resume / pause / stop everything | `FF FD …`, `FF FE …`, `FF FF …` (rest zero) |
 
-Starting from standby with an RPM or level command starts the motor. Heat
-works without the motor running. Stop (`FF FF`) also turns off the heat and
-the LED, while motor level `0` leaves them on. Everything except speed level 5
-and the cold and vibration levels was tried on a real gun.
+Starting from standby with an RPM or level command starts the motor. An RPM
+between levels shows as the nearest level: 2000 as level 2, 2350 as level 4.
+Heat works without the motor running. Stop (`FF FF`) also turns off the heat
+and the LED, while motor level `0` leaves them on. Everything except speed
+level 5 and the cold and vibration levels was tried on a real gun.
+
+### Heart rate (`0x48`, 88-byte payload)
+
+The app switches the sensor on with control kind `0A`, then sends `0x48 01`.
+The gun reports state `0` (standby) while it measures, with byte 11 of the
+status at `2`.
+
+| Offset | Field |
+| --- | --- |
+| 4–68 | 65 raw samples of the optical pulse signal |
+| 69 | Heart rate, bpm. `0` until there is a reading; it then holds the last one |
+| 71, 72 | Maximum and minimum heart rate |
+| 80 | Signal strength. The app counts below 70 as weak |
+| 81 | HRV as RMSSD, ms. `0` until there is a reading |
 
 ## Development
 

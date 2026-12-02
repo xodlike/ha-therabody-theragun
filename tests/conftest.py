@@ -66,6 +66,17 @@ def service_info(address: str = ADDRESS, name: str = NAME) -> BluetoothServiceIn
     )
 
 
+SPEEDS = (0, 1750, 1900, 2100, 2200, 2400)
+THERAPIES = (0x1, 0x2, 0x4, 0x6, 0x7)
+
+
+def heart_rate_report(bpm: int, signal: int, hrv: int = 0) -> bytes:
+    """A heart-rate report like the gun's, with a flat pulse waveform."""
+    payload = bytearray(88)
+    payload[65], payload[76], payload[77] = bpm, signal, hrv
+    return bytes(payload)
+
+
 class FakeGun:
     """A client that answers like a PRO Plus."""
 
@@ -76,6 +87,8 @@ class FakeGun:
         self.writes: list[bytes] = []
         self.status = bytearray(IDLE)
         self.control_result = 0x01
+        self.paused_level = 0
+        self.heart_rate = heart_rate_report(55, 77)
         self.write_gatt_char = AsyncMock(side_effect=self.write)
         self.start_notify = AsyncMock(side_effect=self.subscribe)
         self.disconnect = AsyncMock(side_effect=self.close)
@@ -97,29 +110,63 @@ class FakeGun:
             answer = [reply(0x10, bytes(self.status))]
         elif command == 0x20:
             answer = [reply(0x20, VERSION)]
+        elif command == 0x48:
+            answer = self.heart_rate_updates(payload[0])
+        elif command == 0x56:
+            self.status[0] = 5 if payload[0] else 0
+            answer = [reply(0x56, b"\x01"), reply(0x10, bytes(self.status))]
         else:
             answer = [reply(command, b"\x01")]
         for frame in answer:
             asyncio.get_running_loop().call_soon(self.send, frame)
 
+    def heart_rate_updates(self, on: int) -> list[bytes]:
+        """Seen live: refused while the sensor is off, else the first report answers."""
+        if not self.status[7]:
+            return [reply(0x48, b"\x00")]
+        self.status[7] = 2 if on else 1
+        first = reply(0x48, self.heart_rate) if on else reply(0x48, b"\x01")
+        return [first, reply(0x10, bytes(self.status))]
+
     def apply(self, control: bytes) -> None:
         """Change the status the way the real gun did in live tests."""
         if self.control_result != 0x01:
             return
-        kind, level = control[0], control[5]
+        kind, mode, value = control[0], control[1], int.from_bytes(control[4:6])
+        if kind == 0xFF and mode == 0xFE:
+            self.paused_level = self.level(0x1)
+            self.set_motor(0)
+            self.status[0] = 2
+            return
+        if kind == 0xFF and mode == 0xFD:
+            self.set_motor(self.paused_level)
+            self.status[0] = 1
+            return
         if kind == 0xFF:
             for index in range(21, len(self.status)):
-                if self.status[index] >> 4 in (0x1, 0x2, 0x4, 0x6, 0x7):
+                if self.status[index] >> 4 in THERAPIES:
                     self.status[index] &= 0xF0
+            self.status[9:11] = bytes(2)
+        elif kind == 0xA:
+            self.status[7] = int(value > 0)
+            self.set_level(0xA, value)
+        elif kind == 0x1 and mode == 0:
+            # An exact speed shows as the nearest level.
+            self.set_motor(min(range(1, 6), key=lambda level: abs(SPEEDS[level] - value)))
+            self.status[9:11] = value.to_bytes(2)
+        elif kind == 0x1:
+            self.set_motor(value)
         else:
-            self.set_level(kind, level)
-        if kind in (0x1, 0xFF):
-            speed = (0, 1750, 1900, 2100, 2200, 2400)[level if kind == 0x1 else 0]
-            self.status[9:11] = speed.to_bytes(2)
-        active = any(
-            byte & 0x0F for byte in self.status[21:] if byte >> 4 in (0x1, 0x2, 0x4, 0x6, 0x7)
-        )
+            self.set_level(kind, value)
+        active = any(byte & 0x0F for byte in self.status[21:] if byte >> 4 in THERAPIES)
         self.status[0] = int(active)
+
+    def set_motor(self, level: int) -> None:
+        self.set_level(0x1, level)
+        self.status[9:11] = SPEEDS[level].to_bytes(2)
+
+    def level(self, kind: int) -> int:
+        return next(b & 0x0F for b in self.status[21:] if b >> 4 == kind)
 
     def set_level(self, kind: int, level: int) -> None:
         for index in range(21, len(self.status)):

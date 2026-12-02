@@ -8,7 +8,6 @@ OPTION_AUTO_CONNECT = "auto_connect"
 
 DEFAULT_NAME = "Theragun PRO Plus"
 MANUFACTURER = "Therabody"
-MODEL = "Theragun PRO Plus"
 
 REQUEST_TIMEOUT = 5.0
 # Motor speed and force change several times a second while running.

@@ -7,9 +7,14 @@ from bleak import BleakError
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.therabody_theragun.const import DOMAIN, OPTION_AUTO_CONNECT
+from custom_components.therabody_theragun.const import (
+    CONF_ADDRESS,
+    CONF_NAME,
+    DOMAIN,
+    OPTION_AUTO_CONNECT,
+)
 
 from .conftest import ADDRESS, RUNNING
 
@@ -212,3 +217,80 @@ async def test_idle_gun_is_released_until_it_switches_off(hass, freezer, integra
     await hass.async_block_till_done(wait_background_tasks=True)
     assert ble.connect.await_count == 2
     assert state(hass, CONNECTED) == STATE_ON
+
+
+async def test_exact_speed_pause_and_resume(hass, integration, gun):
+    speed = "number.theragun_pro_plus_target_speed"
+    pause, resume = "button.theragun_pro_plus_pause", "button.theragun_pro_plus_resume"
+    assert state(hass, speed) == STATE_UNAVAILABLE
+    assert state(hass, pause) == STATE_UNAVAILABLE
+
+    await call(hass, "switch", "turn_on", MOTOR)
+    await call(hass, "number", "set_value", speed, value=2000)
+    assert gun.controls()[-1] == "0100000007d0000000"
+    assert (state(hass, speed), state(hass, SPEED)) == ("2000", "2")
+
+    await call(hass, "button", "press", pause)
+    assert state(hass, "sensor.theragun_pro_plus_state") == "paused"
+    assert (state(hass, pause), state(hass, MOTOR)) == (STATE_UNAVAILABLE, STATE_OFF)
+    await call(hass, "button", "press", resume)
+    assert gun.controls()[-2:] == ["fffe00000000000000", "fffd00000000000000"]
+    assert state(hass, "sensor.theragun_pro_plus_state") == "active"
+    assert state(hass, resume) == STATE_UNAVAILABLE
+
+
+async def test_heart_rate_monitor(hass, freezer, integration, gun):
+    monitor = "switch.theragun_pro_plus_heart_rate_monitor"
+    heart_rate = "sensor.theragun_pro_plus_heart_rate"
+    assert (state(hass, monitor), state(hass, heart_rate)) == (STATE_OFF, "unknown")
+
+    await call(hass, "switch", "turn_on", monitor)
+    assert gun.controls()[-1] == "0a0000000001000000"
+    assert gun.writes[-1].hex() == "aa4a480101"
+    assert (state(hass, monitor), state(hass, heart_rate)) == (STATE_ON, "55")
+
+    # The gun reports standby while measuring, which must not count as idle.
+    await tick(hass, freezer, 300)
+    assert state(hass, CONNECTED) == STATE_ON
+
+    await call(hass, "switch", "turn_off", monitor)
+    assert gun.writes[-2].hex() == "aa49480100"
+    assert gun.controls()[-1] == "0a0000000000000000"
+    assert (state(hass, monitor), state(hass, heart_rate)) == (STATE_OFF, "unknown")
+
+
+async def test_refused_heart_rate_raises(hass, integration, gun):
+    gun.control_result = 0x00
+    with pytest.raises(HomeAssistantError, match="rejected heart-rate monitor on"):
+        await call(hass, "switch", "turn_on", "switch.theragun_pro_plus_heart_rate_monitor")
+
+
+async def test_pro_plus_has_no_lock(hass, integration):
+    assert hass.states.get("switch.theragun_pro_plus_lock") is None
+
+
+async def test_experimental_model_gets_its_features(hass, ble, gun):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Theragun Mini Plus",
+        unique_id=ADDRESS,
+        data={CONF_ADDRESS: ADDRESS, CONF_NAME: "Mini Plus"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    prefix = "theragun_mini_plus"
+    assert hass.states.get(f"switch.{prefix}_led_light") is None
+    assert hass.states.get(f"switch.{prefix}_heart_rate_monitor") is None
+    assert state(hass, f"number.{prefix}_heat_level") == "0"
+    assert hass.states.get(f"number.{prefix}_speed_level").attributes["max"] == 3
+
+    lock = f"switch.{prefix}_lock"
+    await call(hass, "switch", "turn_on", lock)
+    assert gun.writes[-1].hex() == "aa58560101"
+    assert (state(hass, lock), state(hass, f"sensor.{prefix}_state")) == (STATE_ON, "locked")
+
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, ADDRESS), entry.entry_id)
+    assert device.model == "Theragun Mini Plus"
+    await hass.config_entries.async_unload(entry.entry_id)

@@ -7,22 +7,27 @@ from custom_components.therabody_theragun.protocol import (
     Command,
     Frame,
     FrameReader,
+    HeartRate,
     Kind,
     ProtocolError,
     RunAction,
     attachment_level_control,
     decode_firmware_version,
+    decode_heart_rate,
     decode_status,
     encode_frame,
+    find_model,
     format_version,
+    heart_rate_sensor_control,
     is_supported_advertisement,
     led_control,
     motor_off_control,
     run_control,
+    speed_control,
     speed_level_control,
 )
 
-from .conftest import IDLE, RUNNING, VERSION, reply
+from .conftest import IDLE, RUNNING, VERSION, heart_rate_report, reply
 
 
 def test_encodes_commands_the_gun_accepted():
@@ -105,3 +110,39 @@ def test_supported_advertisement():
     assert is_supported_advertisement("Theragun PRO Plus", {})
     assert is_supported_advertisement(None, {MODEL_SERVICE_DATA_UUID: b"TB-TG-PRO6"})
     assert not is_supported_advertisement("Theragun mini", {})
+
+
+def test_new_commands_match_what_the_gun_accepted():
+    assert encode_frame(Command.CONTROL, speed_control(2000)).hex(" ") == (
+        "aa e3 02 09 01 00 00 00 07 d0 00 00 00"
+    )
+    assert encode_frame(Command.CONTROL, heart_rate_sensor_control(True)).hex(" ") == (
+        "aa 16 02 09 0a 00 00 00 00 01 00 00 00"
+    )
+    assert encode_frame(Command.HEART_RATE, b"\x01").hex(" ") == "aa 4a 48 01 01"
+    with pytest.raises(ValueError):
+        speed_control(2450)
+    with pytest.raises(ValueError):
+        speed_level_control(4, levels=3)
+
+
+def test_decodes_heart_rate_report():
+    assert decode_heart_rate(heart_rate_report(55, 77, 31)) == HeartRate(55, 31, 77)
+    # Zero means no reading yet.
+    assert decode_heart_rate(heart_rate_report(0, 23)) == HeartRate(None, None, 23)
+    with pytest.raises(ProtocolError):
+        decode_heart_rate(bytes(20))
+
+
+def test_models_match_advertised_names_ignoring_case():
+    assert find_model("Theragun PRO Plus").tested
+    mini = find_model("mini plus")
+    assert (mini.title, mini.speed_levels, mini.lock, mini.led) == (
+        "Theragun Mini Plus",
+        3,
+        True,
+        False,
+    )
+    assert find_model("Theragun SENSE").heart_rate
+    assert find_model("Theragun Relief") is None
+    assert is_supported_advertisement("Mini (3rd Gen)", {})

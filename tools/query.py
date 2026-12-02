@@ -25,6 +25,8 @@ CMD_STATUS_AUTO = 0x55
 CMD_RECORDS = 0x41
 RECORDS_READ = 0x01  # 0xFF deletes records: never send it.
 RECORD_TYPE_USAGE = 0x01
+CMD_HEART_RATE = 0x48
+CMD_LOCK = 0x56
 QUERIES = (CMD_STATUS, CMD_VERSION, CMD_LOCALE, CMD_PROFILE_COUNT)
 
 RUNNING = {0: "standby", 1: "running", 2: "paused", 4: "preset_running", 5: "locked"}
@@ -114,6 +116,15 @@ def decode(buf: bytes) -> str:
                 continue
             record[LEVEL_KINDS.get(b >> 4, f"kind{b >> 4}") + "_level"] = b & 0x0F
         return f"{head} RECORD {record}"
+    if cmd == CMD_HEART_RATE and len(buf) > 81:
+        heart = {
+            "bpm": buf[69],
+            "max": buf[71],
+            "min": buf[72],
+            "signal": buf[80],
+            "rmssd": buf[81],
+        }
+        return f"{head} HEART {heart}"
     return head
 
 

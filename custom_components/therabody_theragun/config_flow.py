@@ -12,7 +12,7 @@ from homeassistant.components.bluetooth import (
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 
 from .const import CONF_ADDRESS, CONF_NAME, DEFAULT_NAME, DOMAIN
-from .protocol import is_supported_advertisement
+from .protocol import find_model, is_supported_advertisement
 
 
 def _is_supported(info: BluetoothServiceInfoBleak) -> bool:
@@ -20,6 +20,8 @@ def _is_supported(info: BluetoothServiceInfoBleak) -> bool:
 
 
 def _title(info: BluetoothServiceInfoBleak) -> str:
+    if model := find_model(info.name):
+        return model.title
     return info.name if info.name and info.name != info.address else DEFAULT_NAME
 
 
@@ -83,7 +85,8 @@ class TheragunConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     def _create_entry(self, info: BluetoothServiceInfoBleak) -> ConfigFlowResult:
+        # The advertised name identifies the model.
         return self.async_create_entry(
             title=_title(info),
-            data={CONF_ADDRESS: info.address.upper(), CONF_NAME: _title(info)},
+            data={CONF_ADDRESS: info.address.upper(), CONF_NAME: info.name or DEFAULT_NAME},
         )

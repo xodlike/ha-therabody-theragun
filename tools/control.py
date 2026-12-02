@@ -1,21 +1,33 @@
 """Send Theragun PRO Plus control commands over BLE and log the status stream.
 
 Usage: control.py STEP...
-Steps: rpm=N  level=N  heat=N  led=0|1  pause  resume  stop  sleep=SECONDS  raw=HEX
+Steps: rpm=N  level=N  heat=N  led=0|1  hr=0|1  hrupdates=0|1  lock=0|1
+       pause  resume  stop  sleep=SECONDS  raw=HEX
 Example: control.py rpm=1750 sleep=4 level=3 sleep=4 stop
-Sends stop before disconnecting whenever a motor step was sent.
+Sends stop before disconnecting whenever a motor step was sent, and unlocks
+the gun whenever a lock step was sent.
 """
 
 import asyncio
 import sys
 
 from bleak import BleakClient, BleakScanner
-from query import CMD_STATUS_AUTO, NOTIFY_CHAR, WRITE_CHAR, decode, frame, ts
+from query import (
+    CMD_HEART_RATE,
+    CMD_LOCK,
+    CMD_STATUS_AUTO,
+    NOTIFY_CHAR,
+    WRITE_CHAR,
+    decode,
+    frame,
+    ts,
+)
 
 CMD_CONTROL = 0x02
 KIND_MOTOR = 0x01
 KIND_LED = 0x02
 KIND_HEAT = 0x07
+KIND_HEART_RATE = 0x0A
 KIND_RUN = 0xFF
 RUN_RESUME, RUN_PAUSE, RUN_STOP = 0xFD, 0xFE, 0xFF
 
@@ -37,6 +49,12 @@ def build(step: str) -> bytes | float:
         return control(KIND_HEAT, 1, 0, int(value))
     if key == "led":
         return control(KIND_LED, 1, 0, int(value))
+    if key == "hr":
+        return control(KIND_HEART_RATE, 0, 0, int(value))
+    if key == "hrupdates":
+        return frame(CMD_HEART_RATE, bytes([int(value)]))
+    if key == "lock":
+        return frame(CMD_LOCK, bytes([int(value)]))
     if key in ("pause", "resume", "stop"):
         return control(KIND_RUN, {"pause": RUN_PAUSE, "resume": RUN_RESUME, "stop": RUN_STOP}[key])
     if key == "raw":
@@ -47,6 +65,7 @@ def build(step: str) -> bytes | float:
 async def main(steps: list[str]) -> None:
     plan = [(step, build(step)) for step in steps]
     moves_motor = any(s.split("=")[0] in ("rpm", "level", "resume") for s in steps)
+    locks = any(s.split("=")[0] == "lock" for s in steps)
     device = await BleakScanner.find_device_by_name("Theragun PRO Plus", timeout=30)
     if device is None:
         sys.exit("Device not found")
@@ -77,6 +96,8 @@ async def main(steps: list[str]) -> None:
         finally:
             if moves_motor:
                 await send(control(KIND_RUN, RUN_STOP), "safety stop")
+            if locks:
+                await send(frame(CMD_LOCK, b"\x00"), "safety unlock")
             await asyncio.sleep(2)
 
 
